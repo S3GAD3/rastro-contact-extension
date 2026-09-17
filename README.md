@@ -4,38 +4,7 @@
 
 RASTRO-CONTACT forma parte de **RASTRO — Kit de Investigación de Fuentes Abiertas**. Está diseñada para que un investigador pueda analizar la página que tiene abierta en el navegador, localizar datos de contacto y perfiles sociales, descubrir páginas internas relevantes y contrastar esos indicadores con versiones históricas conservadas en Internet Archive.
 
-> **Estado del proyecto:** versión 1.1.1. Herramienta en desarrollo activo. Los resultados automáticos deben verificarse siempre contra la fuente original.
->
-> ## 📦 Descargar RASTRO-CONTACT
-
-La última versión estable de la extensión está disponible en **GitHub Releases**:
-
-➡️ **[Descargar RASTRO-CONTACT](../../releases/latest)**
-
-> Descarga el archivo `rastro-contact-extension-vX.X.X.zip` incluido en **Assets**.  
-> Los archivos `Source code (zip)` y `Source code (tar.gz)` son generados automáticamente por GitHub y no corresponden al paquete preparado para instalar la extensión.
-
-### Instalación
-
-1. Descarga la última versión desde **Releases**.
-2. Descomprime el archivo ZIP.
-3. Abre en Chrome:
-   `chrome://extensions/`
-4. Activa **Modo desarrollador**.
-5. Pulsa **Cargar descomprimida**.
-6. Selecciona la carpeta descomprimida de RASTRO-CONTACT.
-7. Fija el icono de RASTRO-CONTACT en la barra del navegador para tener acceso rápido.
-
-> **Nota:** RASTRO-CONTACT utiliza Manifest V3 y está desarrollada inicialmente para navegadores basados en Chromium. Chrome es actualmente el navegador utilizado como referencia para las pruebas de la extensión.
-
----
-
-## 🖼️ RASTRO-CONTACT
-
-RASTRO-CONTACT forma parte de **RASTRO — KIT DE INVESTIGACIÓN DE FUENTES ABIERTAS**.
-
-La extensión permite analizar directamente la página abierta en el navegador, localizar datos de contacto y ampliar la investigación mediante páginas internas, fuentes históricas y pivotes hacia otros módulos RASTRO.
-
+> **Estado del proyecto:** versión 1.2.0. Herramienta en desarrollo activo. Los resultados automáticos deben verificarse siempre contra la fuente original.
 
 ## Funciones principales
 
@@ -121,10 +90,10 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 
 1. Abre la web que deseas investigar.
 2. Pulsa el icono de **RASTRO-CONTACT**.
-3. Selecciona **Analizar página**.
-4. La consola mostrará los contactos actuales, perfiles sociales y páginas internas de interés.
+3. Selecciona **Analizar y rastrear sitio** y autoriza el acceso al dominio actual.
+4. La consola analizará la página abierta y profundizará automáticamente en el mismo sitio: enlaces internos, sitemap y rutas habituales de contacto.
 5. Revisa los resultados y su contexto. Un valor detectado automáticamente no debe asumirse como verificado sin comprobar la fuente.
-6. Si necesitas ampliar el análisis del sitio, selecciona páginas internas y pulsa **Analizar seleccionadas**. El navegador solicitará permiso únicamente para los orígenes correspondientes.
+6. El rastreo automático está limitado a 30 páginas y dos niveles. También puedes seleccionar páginas concretas y pulsar **Solo seleccionadas**.
 7. Pulsa **Analizar histórico** para consultar Wayback Machine y construir la cronología de contactos archivados.
 8. Utiliza los pivotes RASTRO o exporta el caso a JSON/CSV.
 
