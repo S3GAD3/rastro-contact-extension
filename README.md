@@ -1,10 +1,12 @@
-# RASTRO-CONTACT
+# RASTRO CONTACT
+
+<img src="assets/rastro-logo.png" width="150" alt="Logotipo de RASTRO CONTACT">
 
 **Extensión OSINT para extracción, normalización y análisis histórico de datos de contacto en sitios web.**
 
-RASTRO-CONTACT forma parte de **RASTRO — Kit de Investigación de Fuentes Abiertas**. Está diseñada para que un investigador pueda analizar la página que tiene abierta en el navegador, localizar datos de contacto y perfiles sociales, descubrir páginas internas relevantes y contrastar esos indicadores con versiones históricas conservadas en Internet Archive.
+RASTRO CONTACT forma parte de **RASTRO — Kit de Investigación de Fuentes Abiertas**. Está diseñada para que un investigador pueda analizar la página que tiene abierta en el navegador, localizar datos de contacto y perfiles sociales, descubrir páginas internas relevantes y contrastar esos indicadores con versiones históricas conservadas en Internet Archive.
 
-> **Estado del proyecto:** versión 1.2.0. Herramienta en desarrollo activo. Los resultados automáticos deben verificarse siempre contra la fuente original.
+> **Estado del proyecto:** versión 1.3.0. Herramienta en desarrollo activo. Los resultados automáticos deben verificarse siempre contra la fuente original.
 
 ## Funciones principales
 
@@ -19,7 +21,7 @@ RASTRO-CONTACT forma parte de **RASTRO — Kit de Investigación de Fuentes Abie
 - Selección limitada de snapshots, deduplicación por `digest`, reintentos y pausas entre peticiones.
 - Correlación de indicadores **actuales, históricos y persistentes**.
 - Cronología `firstSeen / lastSeen` para contactos históricos.
-- Pivotes hacia otros módulos del KIT RASTRO y búsquedas externas.
+- Pivotes por indicador. Los correos ofrecen búsquedas en Google y GitHub, los teléfonos permiten abrir RASTRO PHONE y los perfiles sociales permiten abrir RASTRO SOCMINT.
 - Guardado local de casos.
 - Exportación de resultados a **JSON** y **CSV**.
 - Sin backend propio y sin telemetría incorporada.
@@ -69,7 +71,7 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 4. Activa **Modo desarrollador**.
 5. Pulsa **Cargar descomprimida**.
 6. Selecciona la carpeta raíz que contiene `manifest.json`.
-7. Fija **RASTRO-CONTACT** en la barra de extensiones si quieres tenerla siempre visible.
+7. Fija **RASTRO CONTACT** en la barra de extensiones si quieres tenerla siempre visible.
 
 ### Brave
 
@@ -77,7 +79,7 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 2. Activa **Modo desarrollador**.
 3. Pulsa **Cargar descomprimida**.
 4. Selecciona la **carpeta descomprimida que contiene `manifest.json`**, no el archivo ZIP ni una carpeta superior.
-5. Si Brave conserva una versión anterior, elimina esa instalación y vuelve a cargar esta carpeta.
+5. Para actualizar una instalación descomprimida, sustituye los archivos en la misma carpeta y pulsa **Recargar** en la ficha de la extensión. Conserva la misma instalación y perfil para seguir accediendo a tus casos.
 
 ### Microsoft Edge
 
@@ -89,13 +91,22 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 ## Uso básico
 
 1. Abre la web que deseas investigar.
-2. Pulsa el icono de **RASTRO-CONTACT**.
+2. Pulsa el icono de **RASTRO CONTACT**.
 3. Selecciona **Analizar y rastrear sitio** y autoriza el acceso al dominio actual.
 4. La consola analizará la página abierta y profundizará automáticamente en el mismo sitio: enlaces internos, sitemap y rutas habituales de contacto.
 5. Revisa los resultados y su contexto. Un valor detectado automáticamente no debe asumirse como verificado sin comprobar la fuente.
 6. El rastreo automático está limitado a 30 páginas y dos niveles. También puedes seleccionar páginas concretas y pulsar **Solo seleccionadas**.
 7. Pulsa **Analizar histórico** para consultar Wayback Machine y construir la cronología de contactos archivados.
 8. Utiliza los pivotes RASTRO o exporta el caso a JSON/CSV.
+
+## Trabajar con un caso
+
+- Si deniegas el permiso opcional de rastreo al abrir la extensión desde la web, se conserva el análisis de la pestaña abierta. Puedes conceder el permiso más adelante desde **Rastrear sitio**.
+- Desde una consola vacía, **Elegir pestaña web** permite seleccionar el origen. **Actualizar página de origen** vuelve a leer esa URL si sigue abierta.
+- Despliega **Fuentes** bajo un contacto para abrir cada página o captura asociada. El porcentaje es una puntuación heurística. La cronología muestra los extremos de las capturas observadas y no acredita presencia continua.
+- **Detener** cancela el trabajo en curso. Se conservan los resultados de los análisis ya terminados. **Fuentes** recoge los fallos de captura con URL, fecha y motivo. La cifra de entradas indexadas corresponde al conjunto devuelto por CDX, con un límite de 1.200 entradas y una muestra de hasta 36 capturas.
+- **Guardar caso** escribe en el perfil local del navegador. **Abrir caso guardado…** abre una consola independiente. Los casos guardados con la 1.2.0 también se pueden abrir desde la misma instalación. Guarda antes de cerrar la consola o pulsar **Nueva investigación**.
+- **JSON** incluye el caso estructurado y sus metadatos. **CSV** contiene una fila por indicador, con las fuentes reunidas. Se exporta en UTF-8 con BOM y separador coma. Un apóstrofo protege valores como los teléfonos con prefijo internacional al abrirlos en hojas de cálculo. El JSON conserva el valor original normalizado.
 
 ## Cómo se extraen los correos
 
@@ -114,7 +125,7 @@ También se filtran patrones que suelen corresponder a recursos estáticos o val
 
 ## Cómo se extraen los teléfonos
 
-Los números son una fuente habitual de falsos positivos. RASTRO-CONTACT utiliza distintos niveles de confianza:
+Los números son una fuente habitual de falsos positivos. RASTRO CONTACT utiliza distintos niveles de confianza:
 
 1. **Alta confianza:** enlaces `tel:` y campos `telephone`, `phone` o `faxNumber` en datos estructurados.
 2. **Candidatos en texto:** solo se aceptan cuando cumplen longitud/formato plausibles y el contexto aporta señales de contacto.
@@ -124,7 +135,7 @@ En webs españolas, los números nacionales compatibles se normalizan a `+34`. L
 
 ## Histórico con Wayback Machine
 
-RASTRO-CONTACT consulta el índice CDX para localizar capturas HTML. Para no lanzar una descarga masiva:
+RASTRO CONTACT consulta el índice CDX para localizar capturas HTML. Para no lanzar una descarga masiva:
 
 - filtra respuestas HTML con estado 200;
 - colapsa entradas por `digest` cuando CDX lo permite;
@@ -152,7 +163,7 @@ La extensión no solicita acceso permanente a todos los sitios como permiso obli
 
 ## Privacidad
 
-RASTRO-CONTACT es **local-first**:
+RASTRO CONTACT es **local-first**:
 
 - no incorpora servidor RASTRO;
 - no incorpora analítica ni telemetría;
@@ -171,7 +182,7 @@ Antes de usarla en un entorno institucional, revisa las políticas de tu organiz
 - La extracción telefónica es deliberadamente conservadora para reducir falsos positivos y puede omitir formatos ambiguos.
 - Internet Archive puede limitar peticiones, carecer de snapshots o devolver capturas incompletas.
 - Los datos históricos pueden corresponder a personas o empresas que ya no guardan relación con el dominio.
-- RASTRO-CONTACT no sustituye una herramienta de preservación forense ni acredita por sí misma la autenticidad de una evidencia.
+- RASTRO CONTACT no sustituye una herramienta de preservación forense ni acredita por sí misma la autenticidad de una evidencia.
 
 ## Estructura del proyecto
 
@@ -211,7 +222,7 @@ Esta herramienta está orientada a investigación OSINT y análisis de informaci
 
 ## Créditos y terceros
 
-RASTRO-CONTACT es un proyecto independiente. El enfoque de recuperación de contactos históricos mediante snapshots de Internet Archive fue informado, entre otras técnicas públicas de OSINT, por **Kronikier**, proyecto de **Soxoj**, distribuido bajo licencia MIT.
+RASTRO CONTACT es un proyecto independiente. El enfoque de recuperación de contactos históricos mediante snapshots de Internet Archive fue informado, entre otras técnicas públicas de OSINT, por **Kronikier**, proyecto de **Soxoj**, distribuido bajo licencia MIT.
 
 Consulta [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) para la atribución y el texto de licencia correspondiente.
 
@@ -222,6 +233,6 @@ Proyecto **RASTRO — Kit de Investigación de Fuentes Abiertas**
 
 ## Licencia
 
-RASTRO-CONTACT se distribuye bajo **MIT License**. Consulta [`LICENSE`](LICENSE).
+RASTRO CONTACT se distribuye bajo **MIT License**. Consulta [`LICENSE`](LICENSE).
 
 Copyright © 2026 S3GAD3.
