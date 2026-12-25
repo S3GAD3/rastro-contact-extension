@@ -65,8 +65,8 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 
 ### Chrome
 
-1. Descarga el repositorio o el ZIP de una release.
-2. Si has descargado un ZIP, descomprímelo.
+1. Descarga el ZIP de la última versión desde [Releases](https://github.com/S3GAD3/rastro-contact-extension/releases). Usa el ZIP publicado: el código de la rama principal puede ir por detrás de la última versión.
+2. Descomprime el ZIP en una carpeta estable.
 3. Abre `chrome://extensions/`.
 4. Activa **Modo desarrollador**.
 5. Pulsa **Cargar descomprimida**.
@@ -80,6 +80,12 @@ La extensión procesa localmente los resultados. Las consultas históricas se re
 3. Pulsa **Cargar descomprimida**.
 4. Selecciona la **carpeta descomprimida que contiene `manifest.json`**, no el archivo ZIP ni una carpeta superior.
 5. Para actualizar una instalación descomprimida, sustituye los archivos en la misma carpeta y pulsa **Recargar** en la ficha de la extensión. Conserva la misma instalación y perfil para seguir accediendo a tus casos.
+
+### Actualizar y desinstalar
+
+**Actualizar.** Exporta antes el trabajo pendiente. Descarga el ZIP nuevo desde [Releases](https://github.com/S3GAD3/rastro-contact-extension/releases), sustituye el contenido de la misma carpeta por los archivos nuevos y pulsa **Recargar** (↻) en la tarjeta de la extensión, en `chrome://extensions` o `edge://extensions`. Si cargas la versión nueva desde otra carpeta, el navegador la trata como una extensión distinta y no verá los datos guardados por la anterior.
+
+**Desinstalar.** En `chrome://extensions` o `edge://extensions`, pulsa **Quitar** en la tarjeta de la extensión. Al quitarla se borran también los datos que guarda en el navegador, así que exporta antes lo que necesites conservar.
 
 ### Microsoft Edge
 
