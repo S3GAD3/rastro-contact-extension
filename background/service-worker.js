@@ -21,14 +21,16 @@ async function handle(message) {
     case "SCAN_TAB":
       return scanTab(message.tabId);
     case "START_HISTORICAL":
-      return runHistorical(message.domain, message.caseId, message.options || {});
+      return runJob(message.caseId, signal => runHistorical(message.domain, message.caseId, message.options || {}, signal));
     case "CANCEL_CASE": {
       controllers.get(message.caseId)?.abort();
-      controllers.delete(message.caseId);
+
       return {ok: true};
     }
     case "FETCH_INTERNAL":
-      return fetchInternalPages(message.urls || []);
+      return runJob(message.caseId, signal => fetchInternalPages(message.urls || [], signal));
+    case "CRAWL_SITE":
+      return runJob(message.caseId, signal => crawlSite(message.startUrl, message.options || {}, signal, message.caseId));
     case "SAVE_CASE":
       await chrome.storage.local.set({[`case:${message.caseData.id}`]: message.caseData});
       return {ok: true};
@@ -42,16 +44,173 @@ async function handle(message) {
   }
 }
 
+async function runJob(caseId, work) {
+  if (controllers.has(caseId)) throw new Error("Hay un análisis en curso en este caso.");
+  const controller = new AbortController();
+  controllers.set(caseId, controller);
+  try {
+    const result = await work(controller.signal);
+    controller.signal.throwIfAborted();
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("Investigación cancelada");
+    throw error;
+  } finally {
+    controllers.delete(caseId);
+  }
+}
+
+async function readLimited(response, limit = 3_000_000) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) return text + decoder.decode();
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        throw new Error("Contenido demasiado grande");
+      }
+      text += decoder.decode(value, {stream:true});
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const CRAWL_PRIORITY = [
+  /contact|contacto|kontakt|contatti/i,
+  /aviso[-_]?legal|legal|impressum/i,
+  /about|quienes[-_]?somos|empresa|company|team|equipo/i,
+  /support|soporte|help|ayuda|customer[-_]?service/i,
+  /privacy|privacidad|terms|terminos|cookies/i,
+  /location|ubicacion|delegacion|oficina|office|store|tienda/i
+];
+
+async function crawlSite(startUrl, options, signal, caseId) {
+  const start = new URL(startUrl);
+  if (!/^https?:$/.test(start.protocol)) throw new Error("La URL inicial no es compatible");
+  const maxPages = Math.min(Math.max(Number(options.maxPages) || 30, 1), 60);
+  const maxDepth = Math.min(Math.max(Number(options.maxDepth) || 2, 0), 3);
+  const maxBytes = 3_000_000;
+  const origin = start.origin;
+  const queue = [];
+  const queued = new Set();
+  const visited = new Set();
+  const pages = [];
+  let attempts = 0;
+  let successful = 0;
+
+  const enqueue = (value, depth, score = 0, source = "link") => {
+    try {
+      const url = new URL(value, start.href);
+      url.hash = "";
+      if (url.origin !== origin || !/^https?:$/.test(url.protocol)) return;
+      if (/\.(?:jpe?g|png|gif|svg|webp|ico|pdf|zip|rar|7z|docx?|xlsx?|pptx?|mp[34]|avi|mov|css|js|woff2?|ttf)(?:$|\?)/i.test(url.href)) return;
+      const key = canonicalUrl(url);
+      if (queued.has(key) || visited.has(key)) return;
+      queued.add(key);
+      queue.push({url: url.href, key, depth, score: score + priorityScore(url.href), source});
+      queue.sort((a, b) => b.score - a.score || a.depth - b.depth);
+    } catch {}
+  };
+
+  enqueue(start.href, 0, 1000, "initial");
+  for (const path of ["/contact", "/contacto", "/aviso-legal", "/legal", "/about", "/quienes-somos", "/empresa", "/equipo", "/support", "/soporte", "/privacy", "/privacidad"]) {
+    enqueue(new URL(path, origin).href, 1, 35, "common-path");
+  }
+  for (const sitemapUrl of [new URL("/sitemap.xml", origin).href, new URL("/sitemap_index.xml", origin).href]) {
+    try {
+      signal.throwIfAborted();
+      const res = await fetch(sitemapUrl, {signal, credentials:"omit", redirect:"follow", cache:"no-store"});
+      if (!res.ok) continue;
+      if (new URL(res.url || sitemapUrl).origin !== origin) continue;
+      const xml = await readLimited(res);
+      for (const loc of extractSitemapLocations(xml).slice(0, 300)) enqueue(loc, 1, 90, "sitemap");
+    } catch { signal.throwIfAborted(); }
+  }
+
+  while (queue.length && successful < maxPages && attempts < maxPages * 2) {
+    signal.throwIfAborted();
+    const item = queue.shift();
+    queued.delete(item.key);
+    if (visited.has(item.key)) continue;
+    visited.add(item.key);
+    attempts += 1;
+    try {
+      const res = await fetch(item.url, {signal, credentials:"omit", redirect:"follow", cache:"no-store"});
+      const finalUrl = new URL(res.url || item.url);
+      if (finalUrl.origin !== origin) throw new Error("Redirección fuera del sitio");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const type = (res.headers.get("content-type") || "").toLowerCase();
+      if (type && !type.includes("text/html") && !type.includes("application/xhtml+xml")) throw new Error(`Contenido no HTML (${type})`);
+      const length = Number(res.headers.get("content-length") || 0);
+      if (length > maxBytes) throw new Error("Página demasiado grande");
+      const html = await readLimited(res);
+      pages.push({url: finalUrl.href, requestedUrl:item.url, depth:item.depth, source:item.source, ok:true, entities:mergeEntities(extractEntitiesFromHtml(html, finalUrl.href))});
+      successful += 1;
+      if (item.depth < maxDepth) {
+        for (const link of extractHtmlLinks(html, finalUrl.href)) enqueue(link.url, item.depth + 1, link.score, "link");
+      }
+    } catch (e) {
+      pages.push({url:item.url, depth:item.depth, source:item.source, ok:false, error:e.message || String(e)});
+    }
+    chrome.runtime.sendMessage({type:"CRAWL_PROGRESS", caseId, completed:successful, total:maxPages, attempts}).catch(() => {});
+  }
+  return {ok:true, pages, visited:visited.size, pending:queue.length, maxPages, maxDepth};
+}
+
+function canonicalUrl(url) {
+  const copy = new URL(url.href);
+  for (const key of [...copy.searchParams.keys()]) if (/^(?:utm_|fbclid|gclid|mc_)/i.test(key)) copy.searchParams.delete(key);
+  copy.pathname = copy.pathname.replace(/\/{2,}/g, "/");
+  if (copy.pathname.length > 1) copy.pathname = copy.pathname.replace(/\/$/, "");
+  return copy.href;
+}
+
+function priorityScore(value) {
+  return CRAWL_PRIORITY.reduce((score, rx, index) => rx.test(value) ? Math.max(score, 100 - index * 10) : score, 0);
+}
+
+function decodeBasicEntities(value = "") {
+  return value.replace(/&amp;/gi,"&").replace(/&#x2f;/gi,"/").replace(/&#47;/g,"/").replace(/&quot;/gi,'"').replace(/&#39;/g,"'");
+}
+
+function extractHtmlLinks(html, base) {
+  const out = new Map();
+  for (const match of String(html).matchAll(/<a\b[^>]*?href\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/gi)) {
+    const raw = decodeBasicEntities(match[1] || match[2] || "").trim();
+    if (!raw || /^(?:#|mailto:|tel:|javascript:|data:)/i.test(raw)) continue;
+    try {
+      const url = new URL(raw, base).href;
+      const score = priorityScore(`${url} ${match[0].slice(0, 300)}`);
+      if (!out.has(url) || out.get(url).score < score) out.set(url, {url, score});
+    } catch {}
+  }
+  return [...out.values()];
+}
+
+function extractSitemapLocations(xml) {
+  const out = [];
+  for (const match of String(xml).matchAll(/<loc\b[^>]*>([\s\S]*?)<\/loc>/gi)) out.push(decodeBasicEntities(match[1].trim()));
+  return out;
+}
+
 async function scanTab(tabId) {
   const result = await chrome.scripting.executeScript({target: {tabId}, func: pageScanner});
   return {ok: true, data: result?.[0]?.result || null};
 }
 
-async function fetchInternalPages(urls) {
+async function fetchInternalPages(urls, signal) {
   const out = [];
   for (const url of urls.slice(0, 12)) {
+    signal.throwIfAborted();
     try {
-      const res = await fetch(url, {credentials: "omit", redirect: "follow", cache: "no-store"});
+      const res = await fetch(url, {signal, credentials: "omit", redirect: "follow", cache: "no-store"});
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const contentType = (res.headers.get("content-type") || "").toLowerCase();
       if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
@@ -59,8 +218,10 @@ async function fetchInternalPages(urls) {
       }
       const contentLength = Number(res.headers.get("content-length") || 0);
       if (contentLength > 3_000_000) throw new Error("Página demasiado grande para análisis automático");
-      const html = (await res.text()).slice(0, 3_000_000);
-      out.push({url, ok: true, html});
+      const html = await readLimited(res);
+      const finalUrl = res.url || url;
+      if (new URL(finalUrl).origin !== new URL(url).origin) throw new Error("Redirección fuera del sitio");
+      out.push({url:finalUrl, requestedUrl:url, ok:true, entities:mergeEntities(extractEntitiesFromHtml(html, finalUrl))});
     } catch (e) {
       out.push({url, ok: false, error: e.message || String(e)});
     }
@@ -68,42 +229,36 @@ async function fetchInternalPages(urls) {
   return {ok: true, pages: out};
 }
 
-async function runHistorical(domain, caseId, options) {
-  controllers.get(caseId)?.abort();
-  const controller = new AbortController();
-  controllers.set(caseId, controller);
+async function runHistorical(domain, caseId, options, signal) {
+  const rows = await fetchCdx(domain, {signal, limit: options.cdxLimit || 1200});
+  const selected = selectSnapshots(rows, options.maxSnapshots || 36);
+  const entities = [];
+  let completed = 0;
+  const failures = [];
 
-  try {
-    const rows = await fetchCdx(domain, {signal: controller.signal, limit: options.cdxLimit || 1200});
-    const selected = selectSnapshots(rows, options.maxSnapshots || 36);
-    const entities = [];
-    let completed = 0;
-
-    for (const snap of selected) {
-      if (controller.signal.aborted) throw new Error("Investigación cancelada");
-      const archived = `https://web.archive.org/web/${snap.timestamp}id_/${snap.original}`;
-      try {
-        const res = await fetchWithRetry(archived, controller.signal, 2);
-        const contentType = (res.headers.get("content-type") || "").toLowerCase();
-        if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
-          throw new Error(`Snapshot no HTML (${contentType})`);
-        }
-        const contentLength = Number(res.headers.get("content-length") || 0);
-        if (contentLength > 3_000_000) throw new Error("Snapshot demasiado grande para análisis automático");
-        const html = (await res.text()).slice(0, 3_000_000);
-        entities.push(...extractFromHtml(html, archived, snap.timestamp));
-      } catch (e) {
-        if (controller.signal.aborted) throw e;
+  for (const snap of selected) {
+    if (signal.aborted) throw new Error("Investigación cancelada");
+    const archived = `https://web.archive.org/web/${snap.timestamp}id_/${snap.original}`;
+    try {
+      const res = await fetchWithRetry(archived, signal, 2);
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+        throw new Error(`Snapshot no HTML (${contentType})`);
       }
-      completed += 1;
-      chrome.runtime.sendMessage({type: "HISTORICAL_PROGRESS", caseId, completed, total: selected.length}).catch(() => {});
-      await sleep(450);
+      const contentLength = Number(res.headers.get("content-length") || 0);
+      if (contentLength > 3_000_000) throw new Error("Snapshot demasiado grande para análisis automático");
+      const html = await readLimited(res);
+      entities.push(...extractFromHtml(html, archived, snap.timestamp));
+    } catch (e) {
+      if (signal.aborted) throw e;
+      failures.push({url:archived, timestamp:snap.timestamp, error:e.message});
     }
-
-    return {ok: true, snapshotsFound: rows.length, snapshotsAnalyzed: selected.length, entities: mergeEntities(entities)};
-  } finally {
-    if (controllers.get(caseId) === controller) controllers.delete(caseId);
+    completed += 1;
+    chrome.runtime.sendMessage({type: "HISTORICAL_PROGRESS", caseId, completed, total: selected.length}).catch(() => {});
+    await sleep(450);
   }
+
+  return {ok: true, snapshotsFound: rows.length, snapshotsAnalyzed: completed - failures.length, snapshotFailures: failures, entities: mergeEntities(entities)};
 }
 
 async function fetchWithRetry(url, signal, retries) {
@@ -116,7 +271,7 @@ async function fetchWithRetry(url, signal, retries) {
       return res;
     } catch (e) {
       last = e;
-      if (attempt >= retries) break;
+      if (signal.aborted || attempt >= retries || /^HTTP 4(?!29)/.test(e.message)) break;
       await sleep(700 * (2 ** attempt));
     }
   }
@@ -132,8 +287,8 @@ function pageScanner() {
   const BAD_PHONE = /\b(?:iban|bic|swift|vat|cif|nif|dni|isbn|ean|sku|pedido|order|factura|invoice|postal|cp\.?|zip|timestamp|fecha|date|id|ref(?:erencia)?|cookie|analytics|pixel|version|versi[oó]n|width|height|precio|price|importe|amount)\b/i;
 
   const decodeEntities = (text="") => text
-    .replace(/&#x([0-9a-f]+);?/gi, (_,h)=>String.fromCodePoint(parseInt(h,16)))
-    .replace(/&#([0-9]+);?/g, (_,d)=>String.fromCodePoint(parseInt(d,10)))
+    .replace(/&#x([0-9a-f]+);?/gi, (_,h)=>(parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : "�"))
+    .replace(/&#([0-9]+);?/g, (_,d)=>(parseInt(d, 10) <= 0x10ffff ? String.fromCodePoint(parseInt(d, 10)) : "�"))
     .replace(/&commat;/gi,"@").replace(/&period;/gi,".").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&");
   const deobfuscate = (text="") => decodeEntities(text)
     .replace(/\s*(?:\[at\]|\(at\)|\{at\}|\[arroba\]|\(arroba\)|\sarroba\s|\sat\s)\s*/gi,"@")
@@ -218,7 +373,7 @@ function pageScanner() {
     const p=assessPhone(raw,ctx,false); if(p){const prev=phones.get(p.normalized);if(!prev||p.confidence>prev.confidence)phones.set(p.normalized,p);}
   }
 
-  const social = links.filter(x => { try { return SOCIAL_HOSTS.some(h => new URL(x.href).hostname.toLowerCase().endsWith(h)); } catch { return false; } });
+  const social = links.filter(x => { try { return SOCIAL_HOSTS.some(h => new URL(x.href).hostname === h || new URL(x.href).hostname.endsWith("." + h)); } catch { return false; } });
   const internal = links.filter(x => { try { return new URL(x.href).origin === location.origin; } catch { return false; } });
   const interesting = internal.map(x => ({...x, score: PRIORITY.reduce((s, rx, i) => rx.test(`${x.href} ${x.text}`) ? Math.max(s, 100 - i * 10) : s, 0)})).filter(x => x.score > 0).sort((a,b) => b.score - a.score);
   const uniqueInteresting = [...new Map(interesting.map(x => [x.href.split("#")[0], x])).values()].slice(0, 20);

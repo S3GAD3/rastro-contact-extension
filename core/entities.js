@@ -26,17 +26,17 @@ export function mergeEntities(items = []) {
     if (!item?.normalized) continue;
     const key = `${item.type}|${item.normalized}`;
     const prev = map.get(key);
+    const sources = [...new Set([item.source, ...(item.sources || [])].filter(Boolean))];
     if (!prev) {
-      map.set(key, {...item, sources: [item.source].filter(Boolean)});
+      map.set(key, {...item, sources});
       continue;
     }
     prev.observations += item.observations || 1;
     prev.confidence = Math.max(prev.confidence, item.confidence || 0);
-    if (item.source && !prev.sources.includes(item.source)) prev.sources.push(item.source);
+    prev.sources = [...new Set([...prev.sources, ...sources])];
     if (item.firstSeen && (!prev.firstSeen || item.firstSeen < prev.firstSeen)) prev.firstSeen = item.firstSeen;
     if (item.lastSeen && (!prev.lastSeen || item.lastSeen > prev.lastSeen)) prev.lastSeen = item.lastSeen;
-    if (item.sourceType === "current") prev.sourceType = prev.sourceType === "historical" ? "persistent" : "current";
-    if (prev.sourceType === "current" && item.sourceType === "historical") prev.sourceType = "persistent";
+    if (prev.sourceType !== item.sourceType) prev.sourceType = "persistent";
     if (!prev.context && item.context) prev.context = item.context;
   }
   return [...map.values()];

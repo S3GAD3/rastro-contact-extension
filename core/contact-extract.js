@@ -9,8 +9,8 @@ const BAD_PHONE_CONTEXT = /\b(?:iban|bic|swift|vat|cif|nif|dni|isbn|ean|sku|pedi
 
 export function decodeHtmlEntities(text = "") {
   return text
-    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#([0-9]+);?/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => (parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : "�"))
+    .replace(/&#([0-9]+);?/g, (_, d) => (parseInt(d, 10) <= 0x10ffff ? String.fromCodePoint(parseInt(d, 10)) : "�"))
     .replace(/&commat;/gi, "@")
     .replace(/&period;/gi, ".")
     .replace(/&nbsp;/gi, " ")
